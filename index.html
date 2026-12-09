@@ -181,7 +181,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 </ol>
 </section>
 <p class="foot">Bu program ciddidir. Sadece ölüm moduna gireceğin zaman kullan.</p>
-<p class="ver" id="ver">v1.0.0</p>
+<p class="ver" id="ver">v1.0.2</p>
 </main>
 <script>
 function show(id){
@@ -205,7 +205,7 @@ function setMode(on, save){
   sw.setAttribute('aria-checked', on ? 'true' : 'false'); sw.textContent = on ? 'ON' : 'OFF';
   if(save){ try{ localStorage.setItem('olumModu', on ? '1' : '0'); }catch(e){} }
 }
-var KEY='olumKampi', BLK=200*60000, NEED=3, GOAL=10*3600000, BM=14*3600000, LEAVE_MAX=2, DAYMS=86400000;
+var KEY='olumKampi', BLK=200*60000, RULE_TS=new Date(2026,11,11).getTime(), NEED=3, GOAL=10*3600000, BM=14*3600000, LEAVE_MAX=2, DAYMS=86400000;
 var st={on:false,segStart:0,days:{},leave:{},bmSet:{},unlocked:{},opened:{},v:3};
 try{
   var raw=localStorage.getItem(KEY);
@@ -234,7 +234,7 @@ function fin(from,to){
   var d=new Date(from);
   if(isSkip(d)){ var ko=dkey(d); st.off[ko]=(st.off[ko]||0)+(to-from); return; }
   var dur=to-from, k=dkey(d), e=st.days[k]||{ms:0,b:0};
-  e.ms+=dur; e.b+=Math.floor(dur/BLK); st.days[k]=e;
+  e.ms+=dur; e.b+=blocksFor(e.b,dur); st.days[k]=e;
 }
 function settle(){
   var now=Date.now();
@@ -249,10 +249,14 @@ function settle(){
   }
   save();
 }
+function blocksFor(base,dur){ var n=0; for(;;){ var need=(Date.now()<RULE_TS)?200*60000:((base+n<3?180:210)*60000); if(dur>=need){ dur-=need; n++; } else { break; } } return n; }
+function blkNow(){ return Date.now()<RULE_TS?200*60000:180*60000; }
+function goalFor(d){ return d.getTime()<RULE_TS?10*3600000:11*3600000; }
+function goalH(d){ return goalFor(d)/3600000; }
 function info(d){
   var k=dkey(d), e=st.days[k]||{ms:0,b:0}, ms=e.ms, b=e.b;
-  if(k===dkey(new Date()) && st.on && st.segStart && !isSkip(d)){ var c=Date.now()-st.segStart; ms+=c; b+=Math.floor(c/BLK); }
-  var ok=(b>=NEED && ms>=GOAL);
+  if(k===dkey(new Date()) && st.on && st.segStart && !isSkip(d)){ var c=Date.now()-st.segStart; ms+=c; b+=blocksFor(e.b,c); }
+  var ok=(b>=NEED && ms>=goalFor(d));
   return {ms:ms,b:b,ok:ok,bm:(ok && (ms>=BM || b>=4))};
 }
 function hm(ms){ var m=Math.floor(ms/60000); return Math.floor(m/60)+' sa '+(m%60)+' dk'; }
@@ -313,8 +317,8 @@ function render(){
   var cur=(st.on&&st.segStart)?(now-st.segStart):0, mins=Math.floor(cur/60000);
   var html=(st.opened[5]?'<div style="color:var(--accent);font-weight:bold">Zamanın Efendisi</div>':'')+(st.opened[4]?'<div style="color:var(--accent);font-weight:bold">Ölümsüz</div>':(st.opened[3]?'<div style="color:var(--accent);font-weight:bold">Kaos Efsanesi</div>':''))+'<b>Ölüm kampı: '+n+' gün</b><br>Rekor: '+(st.best||0)+' gün<br>BrainMaxing: '+bmc+' gün<br>';
   if(skip){ html+=(d0.getDay()===5?'Bugün cuma, süre sayılmıyor.':'Bugün izin günü, süre sayılmıyor.'); }
-  else { html+='Bugün: '+hm(ti.ms)+' / '+(ti.ok?'14':'10')+' sa<br>Tamamlanan blok: '+ti.b+'<br>'+(ti.bm?'BrainMaxing tamamlandı!':(ti.ok?'Minimum tamamlandı':'Minimum: 10 sa ve 3 blok')); }
-  if(st.on){ html+='<br>Bu oturum: '+Math.floor(mins/60)+' sa '+(mins%60)+' dk'+(cur<BLK?' (blok için en az 3 sa 20 dk)':''); }
+  else { html+='Bugün: '+hm(ti.ms)+' / '+(ti.ok?'14':goalH(d0))+' sa<br>Tamamlanan blok: '+ti.b+'<br>'+(ti.bm?'BrainMaxing tamamlandı!':(ti.ok?'Minimum tamamlandı':'Minimum: '+goalH(d0)+' sa ve 3 blok')); }
+  if(st.on){ html+='<br>Bu oturum: '+Math.floor(mins/60)+' sa '+(mins%60)+' dk'+(cur<blkNow()?' (blok için en az '+(blkNow()===200*60000?'3 sa 20 dk':'3 sa, 4. blok için 3 sa 30 dk')+')':''); }
   document.getElementById('camp').innerHTML=html;
   refreshMenu();
 }
@@ -396,7 +400,7 @@ function drawView(){
   if(view==='rew'){ title=(rewIdx===5?'Özel kutu 2':(rewIdx===4?'Özel kutu':'Kutu '+rewIdx)); }
   dtitle.textContent=title; dback.hidden=false;
   if(view==='how'){
-    h='<p>Ölüm modunu üstteki kronometrenin sağındaki ON/OFF dairesiyle sen açıp kapatıyorsun. Kronometre bugünün toplam süresini (tüm oturumlar) saat, dakika, saniye ve salise olarak gösterir, mod açıkken canlı akıyor, kapatınca durur. Soldaki Ayar dairesine basınca iki düğme açılır: Salise düğmesi salisenin görünmesini açıp kapatır (gizliyken de arka planda saymaya devam eder), Yazı boyutu düğmesi kronometrenin ve ana ekrandaki yazıların boyutunu büyütür (5 kademe, sonra başa döner; tablet ve yatay ekran için). Kronometreyi sıfırla yazısı mod kapalıyken kronometredeki sayıyı 00:00:00 yapar ve oradan yeniden saymanı sağlar. Bu sadece kronometrenin görünümüdür: Bugün satırındaki toplam süre, bloklar ve diğer sayaçlar etkilenmez. Cuma ve izin günü süre sayılmadığı için o günlerde sadece o oturumun süresini gösterir. Mod açık kaldıkça süre artıyor. Blok, en az 3 saat 20 dakikalık bir oturum tamamlanınca artıyor. Aynı gün 10 saat ve 3 blok tamamlanırsa gün minimum olarak sayılır ve ölüm kampı 1 artar. Ölüm modu günleri üst üste sayılır, bir gün aksarsa kamp sıfırlanır, rekor ise silinmez. Fazla süre ertesi güne geçmiyor, her gün gece yarısında sıfırlanıyor. Cuma günü hiçbir şey sayılmıyor ve seriyi de bozmuyor. Ayda en fazla 2 izin günü alabilirsin. Her izin günü bakiyenden 2 gün ve 1 BrainMaxing harcar (ikisi birden 4 gün ve 2 BrainMaxing). İzin günü cuma gibi atlanır, ama harcanan bakiye kutuları zorlaştırır. Veriler telefonunda saklanıyor.</p><p>BrainMaxing: Minimum tamamlandıktan sonra o günün toplam süresi 14 saate ulaşırsa ya da 4. blok tamamlanırsa gün BrainMaxing olur. Minimum bitmeden biriken süre de 14 saate dahildir. Minimum tamamlanmadan BrainMaxing sayılmaz. BrainMaxing sayacı hiç sıfırlanmaz, sadece verileri sıfırlarsan silinir. Geçmişte ve takvimde bu günler BrainMaxing! diye işaretlenir.</p><p>Menü: Geçmiş son 14 günü gösterir, "14 gün daha göster" ile eskilere inersin. İlerleme çubuğu bugünkü hedefi gösterir. Takvim ay ay günlerin durumunu ve toplam tamamlanan ölüm kampı günü ile toplam kullanılan izin günü sayısını (bunlar seri bozulunca sıfırlanmaz, sadece verileri sıfırlarsan silinir) gösterir, Haftalık özet bu ve geçen haftayı gösterir. Yedek durumu son yedeğini gösterir ve yedeğin 7 günden eskiyse menünün üstünde hatırlatma çıkar. Yedek kodunu Notlar gibi bir yere kaydet. Ödüller: Ölüm kampı günleri ve BrainMaxing para birimi gibi çalışır (kutular 6+3, 24+12 ve 54+27 bedelli). Özel kutu bakiyeyle değil ana sayaçlarla açılır: rekor 90 gün ve toplam BrainMaxing 90 gün gerekir. Özel kutu 2 toplam çalışma süresiyle açılır: ölüm modunun açık kaldığı tüm süre (tamamlanmayan günler, cuma ve izin günleri dahil) 1600 saate ulaşınca açılır. Cuma ve izin günlerinde çalışırsan o süre ölüm kampına, rekora ve bloklara sayılmaz ama toplam çalışma süresine eklenir. Bakiyen bir kutunun bedelini karşılayınca bedel bakiyenden düşer ve kutu senin olur. Seri bozulsa bile kazandığın kutu kalır. Sayaçların ve rekorun aynen kalır. Seri bozulursa bakiye sıfırlanır.</p>';
+    h='<p>Ölüm modunu üstteki kronometrenin sağındaki ON/OFF dairesiyle sen açıp kapatıyorsun. Kronometre bugünün toplam süresini (tüm oturumlar) saat, dakika, saniye ve salise olarak gösterir, mod açıkken canlı akıyor, kapatınca durur. Soldaki Ayar dairesine basınca iki düğme açılır: Salise düğmesi salisenin görünmesini açıp kapatır (gizliyken de arka planda saymaya devam eder), Yazı boyutu düğmesi kronometrenin ve ana ekrandaki yazıların boyutunu büyütür (5 kademe, sonra başa döner; tablet ve yatay ekran için). Kronometreyi sıfırla yazısı mod kapalıyken kronometredeki sayıyı 00:00:00 yapar ve oradan yeniden saymanı sağlar. Bu sadece kronometrenin görünümüdür: Bugün satırındaki toplam süre, bloklar ve diğer sayaçlar etkilenmez. Cuma ve izin günü süre sayılmadığı için o günlerde sadece o oturumun süresini gösterir. Mod açık kaldıkça süre artıyor. Blok, en az 3 saatlik bir oturum tamamlanınca artıyor (ilk 3 blok için 3 saat, 4. blok için en az 3 saat 30 dakika). Aynı gün 11 saat ve 3 blok tamamlanırsa gün minimum olarak sayılır ve ölüm kampı 1 artar. (11 Aralık 2026 öncesindeki günlerde blok 3 saat 20 dakika, günlük hedef 10 saat olarak sayıldı, eski günler değişmez.) Ölüm modu günleri üst üste sayılır, bir gün aksarsa kamp sıfırlanır, rekor ise silinmez. Fazla süre ertesi güne geçmiyor, her gün gece yarısında sıfırlanıyor. Cuma günü hiçbir şey sayılmıyor ve seriyi de bozmuyor. Ayda en fazla 2 izin günü alabilirsin. Her izin günü bakiyenden 2 gün ve 1 BrainMaxing harcar (ikisi birden 4 gün ve 2 BrainMaxing). İzin günü cuma gibi atlanır, ama harcanan bakiye kutuları zorlaştırır. Veriler telefonunda saklanıyor.</p><p>BrainMaxing: Minimum tamamlandıktan sonra o günün toplam süresi 14 saate ulaşırsa ya da 4. blok tamamlanırsa gün BrainMaxing olur. Minimum bitmeden biriken süre de 14 saate dahildir. Minimum tamamlanmadan BrainMaxing sayılmaz. BrainMaxing sayacı hiç sıfırlanmaz, sadece verileri sıfırlarsan silinir. Geçmişte ve takvimde bu günler BrainMaxing! diye işaretlenir.</p><p>Menü: Geçmiş son 14 günü gösterir, "14 gün daha göster" ile eskilere inersin. İlerleme çubuğu bugünkü hedefi gösterir. Takvim ay ay günlerin durumunu ve toplam tamamlanan ölüm kampı günü ile toplam kullanılan izin günü sayısını (bunlar seri bozulunca sıfırlanmaz, sadece verileri sıfırlarsan silinir) gösterir, Haftalık özet bu ve geçen haftayı gösterir. Yedek durumu son yedeğini gösterir ve yedeğin 7 günden eskiyse menünün üstünde hatırlatma çıkar. Yedek kodunu Notlar gibi bir yere kaydet. Ödüller: Ölüm kampı günleri ve BrainMaxing para birimi gibi çalışır (kutular 6+3, 24+12 ve 54+27 bedelli). Özel kutu bakiyeyle değil ana sayaçlarla açılır: rekor 90 gün ve toplam BrainMaxing 90 gün gerekir. Özel kutu 2 toplam çalışma süresiyle açılır: ölüm modunun açık kaldığı tüm süre (tamamlanmayan günler, cuma ve izin günleri dahil) 1600 saate ulaşınca açılır. Cuma ve izin günlerinde çalışırsan o süre ölüm kampına, rekora ve bloklara sayılmaz ama toplam çalışma süresine eklenir. Bakiyen bir kutunun bedelini karşılayınca bedel bakiyenden düşer ve kutu senin olur. Seri bozulsa bile kazandığın kutu kalır. Sayaçların ve rekorun aynen kalır. Seri bozulursa bakiye sıfırlanır.</p>';
   } else if(view==='hist'){
     var ks=Object.keys(st.days).concat(Object.keys(st.leave)), span=14;
     if(ks.length){ var mn=null; ks.forEach(function(k){ var p=k.split('-'), dd=mk(+p[0],+p[1]-1,+p[2]); if(mn===null||dd<mn){ mn=dd; } }); span=Math.max(14,Math.round((d0-mn)/DAYMS)+1); }
@@ -404,8 +408,8 @@ function drawView(){
     for(var j=0;j<N;j++){ h+=dayRow(mk(d0.getFullYear(),d0.getMonth(),d0.getDate()-j),j); }
     if(histN<span){ h+='<button class="btn" id="more">14 gün daha göster</button>'; }
   } else if(view==='prog'){
-    var y=info(d0), gl=y.ok?BM:GOAL, pc=isSkip(d0)?0:Math.min(100,Math.round(y.ms/gl*100));
-    h='<div class="note"><b>Bugün</b><br>'+hm(y.ms)+' / '+(y.ok?'14':'10')+' sa'+(y.ok?' (veya 4. blok)':'')+'</div><div class="bar"><i style="width:'+pc+'%"></i></div><p>Tamamlanan blok: '+y.b+' / '+NEED+'</p>';
+    var y=info(d0), gl=y.ok?BM:goalFor(d0), pc=isSkip(d0)?0:Math.min(100,Math.round(y.ms/gl*100));
+    h='<div class="note"><b>Bugün</b><br>'+hm(y.ms)+' / '+(y.ok?'14':goalH(d0))+' sa'+(y.ok?' (veya 4. blok)':'')+'</div><div class="bar"><i style="width:'+pc+'%"></i></div><p>Tamamlanan blok: '+y.b+' / '+NEED+'</p>';
   } else if(view==='bak'){
     h='<p>Yedek kodunu kopyalayıp sakla. Tarayıcı verisi silinirse bu kodla geri yükleyebilirsin.</p><textarea id="bk" readonly rows="4"></textarea><button class="btn" id="bkcopy">Kopyala</button><p>Geri yüklemek için kodu buraya yapıştır. Mod kapalı olarak yüklenir.</p><textarea id="rs" rows="4"></textarea><button class="btn" id="rsgo">Geri yükle</button><p id="bkmsg"></p>';
   } else if(view==='leave'){
@@ -558,7 +562,7 @@ document.addEventListener('click',function(e){
     var key=document.getElementById('fxd').value, hh=+document.getElementById('fxh').value, mm=+document.getElementById('fxm').value, bb=+document.getElementById('fxb').value;
     var ms2=(hh*60+mm)*60000;
     if(isNaN(ms2)||isNaN(bb)||hh<0||mm<0||mm>59||bb<0||ms2>24*3600000){ setMsg('Değerleri kontrol et.'); }
-    else if(bb*BLK>ms2){ setMsg('Blok sayısı süreye sığmıyor. Her blok en az 3 sa 20 dk.'); }
+    else if(bb*blkNow()>ms2){ setMsg('Blok sayısı süreye sığmıyor. Her blok en az '+(blkNow()===200*60000?'3 sa 20 dk':'3 sa')+'.'); }
     else { st.days[key]={ms:ms2,b:bb}; save(); render(); setMsg('Kaydedildi.'); }
   }
   else if(id==='lvgo'){ leaveToday(1); }
