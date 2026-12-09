@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.olummodu.app",
+        "sha256_cert_fingerprints": ["75:48:04:58:7B:EA:61:74:DD:FA:90:8A:9D:E8:FC:BB:A8:B2:00:55:50:83:D2:FE:04:76:07:7B:4C:FA:C5:9F"]
+      }
+    }]
